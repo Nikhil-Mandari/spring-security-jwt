@@ -1,0 +1,150 @@
+package com.java.app.springsecurityjwt.service.imp;
+
+import com.java.app.springsecurityjwt.dto.AuthResponseDto;
+import com.java.app.springsecurityjwt.dto.LoginRequestDto;
+import com.java.app.springsecurityjwt.dto.SignupRequestDto;
+import com.java.app.springsecurityjwt.dto.UserResponseDto;
+import com.java.app.springsecurityjwt.entity.User;
+import com.java.app.springsecurityjwt.enums.Role;
+import com.java.app.springsecurityjwt.exceptions.InvalidCredentialsException;
+import com.java.app.springsecurityjwt.exceptions.UserExistsException;
+import com.java.app.springsecurityjwt.exceptions.UserNotFoundException;
+import com.java.app.springsecurityjwt.security.JwtUtil;
+import com.java.app.springsecurityjwt.service.AuthService;
+import com.java.app.springsecurityjwt.service.UserService;
+import lombok.RequiredArgsConstructor;
+import org.modelmapper.ModelMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+
+    private final UserService userService;
+
+    private final ModelMapper modelMapper;
+
+    private final PasswordEncoder passwordEncoder;
+
+    private final JwtUtil jwtUtil;
+
+    /*
+        LOGIN
+     */
+
+    @Override
+    public AuthResponseDto login(
+
+            LoginRequestDto loginRequestDto
+
+    ) throws UserNotFoundException,
+            InvalidCredentialsException {
+
+        /*
+            Find User
+         */
+
+        User user =
+                userService.findByEmail(
+                        loginRequestDto.getEmail()
+                );
+
+        /*
+            Validate Password
+         */
+
+        boolean isValidPassword =
+                passwordEncoder.matches(
+
+                        loginRequestDto.getPassword(),
+
+                        user.getPassword()
+                );
+
+        if (!isValidPassword) {
+
+            throw new InvalidCredentialsException(
+                    "Invalid email or password"
+            );
+        }
+
+        /*
+            Generate Access Token
+         */
+
+        String accessToken =
+                jwtUtil.generateAccessToken(
+                        user
+                );
+
+        /*
+            Generate Refresh Token
+         */
+
+        String refreshToken =
+                jwtUtil.generateRefreshToken(
+                        user
+                );
+
+        /*
+            Return Response
+         */
+
+        return AuthResponseDto.builder()
+
+                .accessToken(accessToken)
+
+                .refreshToken(refreshToken)
+
+                .user(
+
+                        modelMapper.map(
+                                user,
+                                UserResponseDto.class
+                        )
+                )
+
+                .build();
+    }
+
+    /*
+        SIGNUP
+     */
+
+    @Override
+    public UserResponseDto signup(
+
+            SignupRequestDto signupRequestDto
+
+    ) throws UserExistsException {
+
+        /*
+            Check Existing User
+         */
+
+        if (userService.existsByEmail(signupRequestDto.getEmail())) {
+
+            throw new UserExistsException(
+                    "User already exists with email : "
+                            + signupRequestDto.getEmail()
+            );
+        }
+
+        /*
+            DTO -> ENTITY
+         */
+
+        User user =
+                modelMapper.map(
+                        signupRequestDto,
+                        User.class
+                );
+
+        /*
+            Save User
+         */
+
+        return userService.save(user);
+    }
+}
